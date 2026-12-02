@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Orbit Sim 2D — Real-Scale Orbital Mechanics</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <div class="brand">
+            <span class="brand-icon">🛰️</span>
+            <div>
+                <h1>ORBIT SIM <span class="badge">2D REAL-SCALE</span></h1>
+                <p class="subtitle">Surface &amp; Orbital Launch • Live Δv Maneuvers • Dynamic Zoom</p>
+            </div>
+        </div>
+
+        <div class="header-controls">
+            <div class="regime-pill" id="regimeBadge">Ready to Launch</div>
+
+            <div class="audio-control" title="Sound Effects">
+                <button id="muteBtn" class="icon-btn" type="button" aria-label="Toggle Sound">🔊 FX On</button>
+                <input type="range" id="volumeSlider" min="0" max="1" step="0.05" value="0.55" title="FX Volume">
+            </div>
+        </div>
+    </header>
+
+    <main>
+        <!-- LEFT: Interactive 2D Scaled Viewport -->
+        <section class="viewport-wrap">
+            <canvas id="simCanvas"></canvas>
+
+            <!-- Top-left HUD: Camera & Overlays -->
+            <div class="hud-top-left">
+                <div class="cam-group">
+                    <button class="cam-btn active" data-cam="earth" id="camEarthBtn" title="Center on Earth">🌍 Earth</button>
+                    <button class="cam-btn" data-cam="follow" id="camFollowBtn" title="Follow Satellite (F)">🛰️ Follow</button>
+                    <button class="cam-btn" data-cam="fit" id="camFitBtn" title="Auto-Fit Whole Orbit">🔭 Fit Orbit</button>
+                </div>
+                <div class="zoom-group">
+                    <button class="hud-mini-btn" id="zoomInBtn" title="Zoom In (+)">+</button>
+                    <button class="hud-mini-btn" id="zoomOutBtn" title="Zoom Out (-)">−</button>
+                    <button class="hud-mini-btn" id="resetViewBtn" title="Reset Zoom (R)">Reset</button>
+                </div>
+                <label class="toggle-chip">
+                    <input type="checkbox" id="toggleRefRings" checked>
+                    <span>Ref Orbits (ISS / GPS / GEO)</span>
+                </label>
+                <label class="toggle-chip">
+                    <input type="checkbox" id="togglePredicted" checked>
+                    <span>Predicted Path</span>
+                </label>
+            </div>
+
+            <!-- Top-right HUD: Time Warp -->
+            <div class="hud-top-right">
+                <span class="hud-label">TIME WARP</span>
+                <div class="warp-buttons">
+                    <button class="warp-btn" data-warp="1">1×</button>
+                    <button class="warp-btn" data-warp="50">50×</button>
+                    <button class="warp-btn active" data-warp="200">200×</button>
+                    <button class="warp-btn" data-warp="600">600×</button>
+                    <button class="warp-btn" data-warp="2000">2000×</button>
+                </div>
+                <div class="sim-clock">T+ <span id="simTimeVal">00:00:00</span></div>
+            </div>
+
+            <!-- Bottom-left HUD: Dynamic Real-Life Scale Bar -->
+            <div class="hud-bottom-left">
+                <div class="scale-bar-wrap">
+                    <div class="scale-bar" id="scaleBar"></div>
+                    <span id="scaleLabel">1,000 km</span>
+                </div>
+                <div class="zoom-hint">Scroll to Zoom • Drag to Pan • W/A/S/D for Thrusters</div>
+            </div>
+
+            <!-- Bottom-right HUD: Live Telemetry -->
+            <div class="hud-telemetry">
+                <div class="telem-card">
+                    <span class="t-lbl">ALTITUDE</span>
+                    <span class="t-val" id="tAlt">0 km</span>
+                </div>
+                <div class="telem-card">
+                    <span class="t-lbl">SPEED</span>
+                    <span class="t-val" id="tVel">0.00 km/s</span>
+                </div>
+                <div class="telem-card">
+                    <span class="t-lbl">APOGEE (Ap)</span>
+                    <span class="t-val" id="tAp">—</span>
+                </div>
+                <div class="telem-card">
+                    <span class="t-lbl">PERIGEE (Pe)</span>
+                    <span class="t-val" id="tPe">—</span>
+                </div>
+                <div class="telem-card">
+                    <span class="t-lbl">ECCENTRICITY</span>
+                    <span class="t-val" id="tEcc">0.000</span>
+                </div>
+                <div class="telem-card">
+                    <span class="t-lbl">PERIOD / Δv</span>
+                    <span class="t-val" id="tPeriod">—</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- RIGHT: Launch & In-Flight Maneuver Controls -->
+        <aside class="control-panel">
+            <!-- Section 1: Launch Setup -->
+            <div class="panel-box">
+                <div class="panel-header">
+                    <h2>🚀 Launch Parameters</h2>
+                    <span class="ref-hint" id="refVelHint">V<sub>circ</sub>: 7.91 | V<sub>esc</sub>: 11.19 km/s</span>
+                </div>
+
+                <div class="preset-row">
+                    <button class="preset-btn" data-alt="0" data-vel="6.2" data-ang="45" title="Surface ballistic arc">Surface 45°</button>
+                    <button class="preset-btn" data-alt="0" data-vel="8.2" data-ang="15" title="High-speed angled surface launch">Surface Skim</button>
+                    <button class="preset-btn" data-alt="408" data-vel="7.66" data-ang="0" title="ISS circular LEO">ISS LEO</button>
+                    <button class="preset-btn" data-alt="400" data-vel="9.6" data-ang="0" title="Elliptical transfer orbit">Ellipse</button>
+                    <button class="preset-btn" data-alt="1000" data-vel="10.8" data-ang="5" title="Escape Earth gravity">Escape</button>
+                </div>
+
+                <div class="control-group">
+                    <div class="lbl-row">
+                        <label for="altNum">Launch Altitude (km)</label>
+                        <input type="number" id="altNum" min="0" max="50000" step="10" value="0">
+                    </div>
+                    <input type="range" id="altRange" min="0" max="20000" step="10" value="0">
+                </div>
+
+                <div class="control-group">
+                    <div class="lbl-row">
+                        <label for="velNum">Launch Speed (km/s)</label>
+                        <input type="number" id="velNum" min="0" max="20" step="0.05" value="8.20">
+                    </div>
+                    <input type="range" id="velRange" min="0" max="15" step="0.05" value="8.20">
+                </div>
+
+                <div class="control-group">
+                    <div class="lbl-row">
+                        <label for="angNum">Launch Angle (° from horizon)</label>
+                        <input type="number" id="angNum" min="-90" max="90" step="1" value="15">
+                    </div>
+                    <input type="range" id="angRange" min="-90" max="90" step="1" value="15">
+                    <div class="angle-scale">
+                        <span>−90° Down</span>
+                        <span>0° Horizontal</span>
+                        <span>+90° Up</span>
+                    </div>
+                </div>
+
+                <div class="action-row">
+                    <button id="launchBtn" class="btn-primary">🚀 Launch</button>
+                    <button id="pauseBtn" class="btn-secondary" disabled>⏸ Pause</button>
+                    <button id="resetBtn" class="btn-danger">↺ Reset</button>
+                </div>
+            </div>
+
+            <!-- Section 2: In-Flight Velocity Changes -->
+            <div class="panel-box">
+                <div class="panel-header">
+                    <h2>🔥 In-Flight Velocity (Δv)</h2>
+                    <span class="dv-total">Used: <strong id="dvUsedVal">0.00</strong> km/s</span>
+                </div>
+
+                <div class="control-group compact">
+                    <div class="lbl-row">
+                        <label for="burnStepSelect">Burn Step / Impulse</label>
+                        <select id="burnStepSelect">
+                            <option value="0.05">0.05 km/s (Fine)</option>
+                            <option value="0.2" selected>0.20 km/s (Standard)</option>
+                            <option value="0.5">0.50 km/s (Strong)</option>
+                            <option value="1.0">1.00 km/s (Heavy)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <p class="burn-help">Click for instant Δv impulse, or <strong>hold</strong> (or use W/A/S/D) for continuous thrust.</p>
+
+                <div class="thruster-pad">
+                    <div></div>
+                    <button class="thrust-btn prograde" data-dir="prograde" title="Accelerate along path (W / ↑)">
+                        ▲ Prograde
+                        <small>+Speed (W)</small>
+                    </button>
+                    <div></div>
+
+                    <button class="thrust-btn radial-in" data-dir="radialIn" title="Thrust toward Earth (A / ←)">
+                        ◀ Radial In
+                        <small>Inward (A)</small>
+                    </button>
+                    <button id="circularizeBtn" class="thrust-btn center-btn" title="Auto-burn to circularize at current altitude">
+                        ◎ Circ
+                        <small>Match V<sub>c</sub></small>
+                    </button>
+                    <button class="thrust-btn radial-out" data-dir="radialOut" title="Thrust away from Earth (D / →)">
+                        Radial Out ▶
+                        <small>Outward (D)</small>
+                    </button>
+
+                    <div></div>
+                    <button class="thrust-btn retrograde" data-dir="retrograde" title="Brake opposite path (S / ↓)">
+                        ▼ Retrograde
+                        <small>−Speed (S)</small>
+                    </button>
+                    <div></div>
+                </div>
+            </div>
+
+            <!-- Section 3: Event Log -->
+            <div class="panel-box log-box">
+                <div class="panel-header">
+                    <h2>📡 Flight Log</h2>
+                </div>
+                <div id="flightLog" class="flight-log">
+                    <div class="log-entry info">System ready. Adjust Altitude, Speed &amp; Angle, then press Launch.</div>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <script src="physics.js"></script>
+    <script src="audio.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
